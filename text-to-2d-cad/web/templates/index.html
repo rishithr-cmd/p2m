@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text to 2D CAD</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1><span class="icon">⚙</span> TEXT TO 2D CAD DRAWING GENERATOR</h1>
+    </header>
+    
+    <main>
+        <div class="left-panel">
+            <div class="input-group">
+                <label for="description">DESCRIPTION</label>
+                <textarea id="description" placeholder="Enter plain English description..."></textarea>
+            </div>
+            <div class="input-group">
+                <label for="measurements">MEASUREMENTS</label>
+                <textarea id="measurements" placeholder="Enter measurements table..."></textarea>
+            </div>
+            <button id="generate-btn" onclick="generate()">GENERATE</button>
+        </div>
+        
+        <div class="right-panel">
+            <div id="output-container">
+                <p id="placeholder-text">AWAITING INPUT...</p>
+                <img id="output-img" style="display:none;" />
+            </div>
+            
+            <div id="metadata-strip" style="display:none;">
+                <table class="meta-table">
+                    <tr>
+                        <td>Part No:</td><td id="meta-part"></td>
+                    </tr>
+                    <tr>
+                        <td>Type:</td><td id="meta-type"></td>
+                    </tr>
+                    <tr>
+                        <td>Dims:</td><td id="meta-dims"></td>
+                    </tr>
+                </table>
+            </div>
+            
+            <div id="actions-strip" style="display:none;">
+                <a id="download-dwg-btn" class="btn-primary" title="Opens in AutoCAD, FreeCAD, Fusion 360, LibreCAD">⬇ DOWNLOAD .DWG (AutoCAD)</a>
+                <a id="download-png-btn" class="btn-outline">⬇ DOWNLOAD .PNG</a>
+                <p class="dwg-note" style="font-size:10px; color:#888; margin-top:6px;">
+                    ⓘ DWG file contains real CAD entities with proper layers, dimensions, and hatching. Compatible with AutoCAD, FreeCAD, Fusion 360, LibreCAD, SolidWorks.
+                </p>
+            </div>
+            
+            <div id="error-box" style="display:none;"></div>
+        </div>
+    </main>
+
+    <script>
+        const descriptionTemplate = `Title: Reference Flange
+Drawing No: BM-B-112
+Scale: 1:1
+Standard: ISO 2768-m
+Projection: Third Angle
+
+A standard BM-B-112 industrial flange. It features a main circular body with a central bore.
+There are multiple evenly spaced bolt holes around the perimeter.
+The flange is used for high-pressure pipe connections.`;
+
+        const measurementsTemplate = `Outer Diameter        | Ø250 mm  | ±0.5      | Yes
+Inner Bore            | Ø100 mm  | ±0.1      | Yes
+Thickness             | 25 mm    | ±0.2      | —
+Bolt Hole Diameter    | Ø20 mm   | ±0.1      | Yes
+Bolt Hole Count       | 8        | N/A       | Yes
+Pitch Circle Diameter | Ø210 mm  | ±0.2      | Yes
+Bottom Profile Radius | R70 REF  | Reference | —
+Chamfer on Boss       | CH 5 mm  | ±0.2      | —`;
+
+        window.onload = function() {
+            document.getElementById("description").value = descriptionTemplate;
+            document.getElementById("measurements").value = measurementsTemplate;
+        }
+
+        async function generate() {
+            const desc = document.getElementById("description").value;
+            const meas = document.getElementById("measurements").value;
+            const errorBox = document.getElementById("error-box");
+            const btn = document.getElementById("generate-btn");
+            
+            errorBox.style.display = "none";
+            
+            if (!desc.trim() || !meas.trim()) {
+                errorBox.innerText = "Description and measurements cannot be empty.";
+                errorBox.style.display = "block";
+                return;
+            }
+            
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner"></span> GENERATING...`;
+            
+            const formData = new FormData();
+            formData.append("description", desc);
+            formData.append("measurements", meas);
+            
+            try {
+                const response = await fetch("/generate", {
+                    method: "POST",
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok && result.success) {
+                    document.getElementById("placeholder-text").style.display = "none";
+                    const img = document.getElementById("output-img");
+                    img.src = result.image_url;
+                    img.style.display = "block";
+                    
+                    document.getElementById("meta-part").innerText = result.part_number;
+                    document.getElementById("meta-type").innerText = result.component_type;
+                    document.getElementById("meta-dims").innerText = result.dimension_count;
+                    document.getElementById("metadata-strip").style.display = "block";
+                    
+                    const dwgBtn = document.getElementById("download-dwg-btn");
+                    dwgBtn.href = `/download/${result.job_id}?format=dwg`;
+                    const pngBtn = document.getElementById("download-png-btn");
+                    pngBtn.href = `/download/${result.job_id}?format=png`;
+                    document.getElementById("actions-strip").style.display = "block";
+                    
+                    document.querySelector(".right-panel").scrollIntoView({behavior: "smooth"});
+                } else {
+                    errorBox.innerText = result.error || "An error occurred.";
+                    errorBox.style.display = "block";
+                }
+            } catch (err) {
+                errorBox.innerText = "Network error. Make sure the server is running.";
+                errorBox.style.display = "block";
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = "GENERATE";
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+config.py
+output/
+__pycache__/
+venv/
+*.pyc
+*.png
+*.dwg

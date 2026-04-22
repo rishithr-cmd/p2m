@@ -1,0 +1,11 @@
+{
+    "name": "flange",
+    "type": "standard",
+    "features": [
+        "outer_diameter",
+        "inner_bore",
+        "thickness",
+        "bolt_holes",
+        "pitch_circle"
+    ]
+}

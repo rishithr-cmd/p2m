@@ -1,6 +1,3 @@
-from drawing.gemini_renderer import GeminiCADRenderer
-from drawing.dwg_exporter import DWGExporter
-from parser import parse_component
 import os
 
 def run_pipeline(description_text: str,
@@ -9,11 +6,16 @@ def run_pipeline(description_text: str,
     import os, traceback
     print("\n[PIPELINE] ====== Starting run_pipeline ======")
     os.makedirs("output", exist_ok=True)
-    from drawing.gemini_interpreter import interpret_with_gemini
 
     # STEP 1: Gemini interpretation
     print("[PIPELINE] Step 1: Calling Gemini interpreter...")
     try:
+        from config import GEMINI_API_KEY
+        if not GEMINI_API_KEY:
+            raise RuntimeError(
+                "Gemini API key is missing. Set GEMINI_API_KEY, GOOGLE_API_KEY, "
+                "GOOGLE_GENAI_API_KEY, or add text-to-2d-cad/.env."
+            )
         from drawing.gemini_interpreter import interpret_with_gemini
         cad_json = interpret_with_gemini(
             description_text, measurements_text
@@ -35,7 +37,21 @@ def run_pipeline(description_text: str,
     except Exception as e:
         print(f"[PIPELINE] Step 1 FAILED: {e}")
         print(traceback.format_exc())
-        raise
+        print("[PIPELINE] Step 1 fallback: building deterministic CAD JSON...")
+        try:
+            from drawing.fallback_interpreter import interpret_with_fallback
+            cad_json = interpret_with_fallback(
+                description_text,
+                measurements_text,
+                reason=str(e),
+            )
+            print(f"[PIPELINE] Step 1 fallback OK: got JSON with keys: {list(cad_json.keys())}")
+            print(f"[PIPELINE] component_type: {cad_json.get('component_type')}")
+            print(f"[PIPELINE] drawing_number: {cad_json.get('drawing_number')}")
+        except Exception:
+            print("[PIPELINE] Step 1 fallback FAILED")
+            print(traceback.format_exc())
+            raise
 
     # STEP 2: Render PNG
     print(f"[PIPELINE] Step 2: Rendering PNG to {output_path}...")

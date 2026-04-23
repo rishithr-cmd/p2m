@@ -65,10 +65,27 @@ export default function App() {
         body: JSON.stringify({ description, measurements }),
       })
 
-      const data = await res.json()
+      const contentType = (res.headers.get('content-type') || '').toLowerCase()
+      const rawBody = await res.text()
+      let data = {}
+
+      if (rawBody && contentType.includes('application/json')) {
+        try {
+          data = JSON.parse(rawBody)
+        } catch {
+          data = {}
+        }
+      }
 
       if (!res.ok) {
-        throw new Error(data.error || `Server error: ${res.status}`)
+        const fallbackMessage = rawBody
+          ? `Server error: ${res.status} ${res.statusText}`
+          : 'Backend unavailable. Check API server on 127.0.0.1:8000.'
+        throw new Error(data.error || fallbackMessage)
+      }
+
+      if (!rawBody) {
+        throw new Error('Empty response from backend.')
       }
 
       setSvgContent(data.svg || null)

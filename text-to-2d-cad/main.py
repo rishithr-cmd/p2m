@@ -1,4 +1,3 @@
-from drawing.gemini_interpreter import interpret_with_gemini
 from drawing.gemini_renderer import GeminiCADRenderer
 from drawing.dwg_exporter import DWGExporter
 from parser import parse_component
@@ -10,6 +9,7 @@ def run_pipeline(description_text: str,
     import os, traceback
     print("\n[PIPELINE] ====== Starting run_pipeline ======")
     os.makedirs("output", exist_ok=True)
+    from drawing.gemini_interpreter import interpret_with_gemini
 
     # STEP 1: Gemini interpretation
     print("[PIPELINE] Step 1: Calling Gemini interpreter...")

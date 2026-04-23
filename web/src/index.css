@@ -1,0 +1,105 @@
+:root {
+  --bg: #f0f2f5;
+  --surface: #e8ebf0;
+  --panel: #ffffff;
+  --panel-hi: #edf0f5;
+  --border: #b8c2d0;
+  --border-hi: #8a97aa;
+  --accent: #c0182e;
+  --accent-dim: rgba(192, 24, 46, 0.08);
+  --accent-glow: rgba(192, 24, 46, 0.18);
+  --accent-hi: #a0101f;
+  --text: #0f1929;
+  --text-dim: #3d4f66;
+  --text-mid: #1e3050;
+  --text-hi: #000912;
+  --mono: 'IBM Plex Mono', monospace;
+  --display: 'Syne', sans-serif;
+  --brand: 'Poppins', sans-serif;
+  --body: 'DM Sans', sans-serif;
+  --r: 6px;
+  --r-sm: 4px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  min-height: 100%;
+}
+
+body {
+  background: linear-gradient(180deg, #f5f7fa 0%, #eef1f5 100%);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+button,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--panel-hi);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hi);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .main-grid {
+    grid-template-columns: 1fr !important;
+    overflow: visible !important;
+  }
+
+  .left-panel {
+    border-right: none !important;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .left-panel,
+  .right-panel {
+    overflow: visible !important;
+  }
+}

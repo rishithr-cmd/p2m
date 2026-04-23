@@ -544,6 +544,8 @@ class GeminiCADRenderer:
     def render_dimensions(self):
         dims = self.data.get("dimensions", [])
         for dim in dims:
+            if not isinstance(dim, dict):
+                continue
             view = dim.get("view", "front")
             if view not in ("front", "section"):
                 continue

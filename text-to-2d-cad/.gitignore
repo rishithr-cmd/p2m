@@ -1,4 +1,5 @@
 config.py
+.env
 output/
 __pycache__/
 venv/

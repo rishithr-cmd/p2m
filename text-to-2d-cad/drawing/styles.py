@@ -8,7 +8,7 @@ LINE_STYLES = {
     "solid":      {"linewidth": 0.8,  "linestyle": "-",    "color": "#000000"},
     "dashed":     {"linewidth": 0.5,  "linestyle": "--",   "color": "#000000"},
     "centerline": {"linewidth": 0.4,  "linestyle": "-.",   "color": "#FF0000"},
-    "hidden":     {"linewidth": 0.4,  "linestyle": "--",   "color": "#000000"},
+    "hidden":     {"linewidth": 0.4,  "linestyle": "--",   "color": "#555555"},
     "dimension":  {"linewidth": 0.4,  "linestyle": "-",    "color": "#000000"},
     "hatch":      {"linewidth": 0.3,  "linestyle": "-",    "color": "#000000"},
     "section_cut":{"linewidth": 1.2,  "linestyle": "-",    "color": "#000000"},
@@ -30,7 +30,7 @@ ARROW_COLOR      = "#000000"
 
 HATCH_ANGLE      = 45.0
 HATCH_SPACING_MM = 3.0
-HATCH_LINEWIDTH  = 0.3
+HATCH_LINEWIDTH  = 0.4
 
 TITLE_BLOCK_HEIGHT_MM = 40.0
 TITLE_BLOCK_X_MM      = 250.0

@@ -1,0 +1,77 @@
+# Project-specific generated files
+config.py
+output/
+*.png
+*.dwg
+
+# Dependencies
+node_modules/
+**/node_modules/
+**/node_modules/.bin/
+
+# Package manager caches
+.npm/
+.npm-cache/
+.pnpm-store/
+.yarn/
+**/.npm/
+**/.npm-cache/
+**/.pnpm-store/
+**/.yarn/
+
+# Python caches and virtual environments
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.venv/
+.venv*/
+venv/
+venv*/
+env/
+env*/
+ENV/
+ENV*/
+venv.bak/
+env.bak/
+pythonenv/
+**/.venv/
+**/.venv*/
+**/venv/
+**/venv*/
+**/env/
+**/env*/
+**/ENV/
+**/ENV*/
+
+# Python tooling and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+**/.cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+site/
+*.egg-info/
+.eggs/
+
+# Frontend build caches
+.vite/
+**/.vite/
+
+# Logs and temp files
+*.log
+*.tmp
+*.temp
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,4 +1,3 @@
-from drawing.gemini_interpreter import interpret_with_gemini
 from drawing.gemini_renderer import GeminiCADRenderer
 from drawing.dwg_exporter import DWGExporter
 from parser import parse_component
@@ -9,6 +8,7 @@ def run_pipeline(description_text: str,
                  output_path: str = "output/drawing.png"):
 
     os.makedirs("output", exist_ok=True)
+    from drawing.gemini_interpreter import interpret_with_gemini
 
     # Step 1: Use Gemini to interpret inputs → CAD JSON
     print("🤖 Sending to Gemini AI...")

@@ -159,10 +159,18 @@ class GeminiCADRenderer:
     def render_dimensions(self):
         dims = self.data.get("dimensions", [])
         for dim in dims:
+            if not isinstance(dim, dict):
+                continue
             view = dim.get("view", "front")
             origin = self.data.get(f"{view}_view", {}).get("origin", {"x": 0, "y": 0})
-            ox, oy = origin["x"], origin["y"]
-            
+            ox, oy = origin.get("x", 0), origin.get("y", 0)
+
+            # Some AI responses omit required fields; skip malformed dimensions
+            # instead of crashing the entire rendering request.
+            required = ("x1", "y1", "x2", "y2")
+            if not all(k in dim for k in required):
+                continue
+
             x1, y1 = ox + dim["x1"], oy + dim["y1"]
             x2, y2 = ox + dim["x2"], oy + dim["y2"]
             offset = dim.get("offset", 10)

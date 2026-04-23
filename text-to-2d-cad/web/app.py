@@ -1,10 +1,18 @@
+from base64 import b64encode
+from pathlib import Path
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 import uuid, os, traceback
 
 from main import run_pipeline
+
+try:
+    from google.api_core.exceptions import ResourceExhausted
+except Exception:
+    ResourceExhausted = Exception
 
 app = FastAPI(title="Text to 2D CAD")
 
@@ -16,6 +24,45 @@ templates = Jinja2Templates(directory="web/templates")
 app.mount("/static",  StaticFiles(directory="web/static"),  name="static")
 app.mount("/outputs", StaticFiles(directory="output"),       name="outputs")
 
+
+class GenerateRequest(BaseModel):
+    description: str
+    measurements: str
+
+
+def _build_inline_svg_from_png(png_path: str) -> str:
+    png_bytes = Path(png_path).read_bytes()
+    encoded = b64encode(png_bytes).decode("ascii")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1000" '
+        'width="100%" height="100%" preserveAspectRatio="xMidYMid meet">'
+        '<rect width="1400" height="1000" fill="#ffffff" />'
+        f'<image href="data:image/png;base64,{encoded}" x="0" y="0" width="1400" height="1000" '
+        'preserveAspectRatio="xMidYMid meet" />'
+        "</svg>"
+    )
+
+
+def _build_info_payload(cad_json: dict) -> dict:
+    title_block = cad_json.get("title_block", {})
+    return {
+        "drawing_number": cad_json.get("drawing_number") or title_block.get("drawing_number") or "unknown",
+        "component_type": cad_json.get("component_type", "unknown"),
+        "title": cad_json.get("title") or title_block.get("title") or "unknown",
+        "standard": cad_json.get("standard") or title_block.get("standard") or "unknown",
+    }
+
+
+def _run_generation(description: str, measurements: str) -> tuple[str, dict, str | None, str]:
+    if not description.strip() or not measurements.strip():
+        raise ValueError("Both fields are required")
+
+    job_id = str(uuid.uuid4())[:8]
+    output_path = f"output/drawing_{job_id}.png"
+
+    cad_json, dwg_path = run_pipeline(description, measurements, output_path)
+    return job_id, cad_json, dwg_path, output_path
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     return templates.TemplateResponse(request=request, name="index.html", context={"result": None, "error": None})
@@ -26,20 +73,8 @@ async def generate(
     description:  str = Form(...),
     measurements: str = Form(...)
 ):
-    if not description.strip() or not measurements.strip():
-        return JSONResponse(
-            {"error": "Both fields are required"},
-            status_code=400
-        )
-
-    job_id = str(uuid.uuid4())[:8]
-    output_path = f"output/drawing_{job_id}.png"
-
     try:
-        from main import run_pipeline
-        cad_json, dwg_path = run_pipeline(
-            description, measurements, output_path
-        )
+        job_id, cad_json, dwg_path, output_path = _run_generation(description, measurements)
 
         dwg_url = None
         if dwg_path and os.path.exists(dwg_path):
@@ -56,12 +91,73 @@ async def generate(
             "title":          cad_json.get("title","unknown"),
         })
 
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+    except ResourceExhausted as e:
+        return JSONResponse({
+            "success": False,
+            "error": "Gemini API quota exceeded. Please wait a minute and retry, or use a different API key/project with available quota.",
+            "details": str(e)
+        }, status_code=429)
+
     except Exception as e:
+        message = str(e)
+        lowered = message.lower()
+        if "quota" in lowered or "resource_exhausted" in lowered or "429" in lowered:
+            return JSONResponse({
+                "success": False,
+                "error": "Gemini API quota exceeded. Please wait a minute and retry, or use a different API key/project with available quota.",
+                "details": message
+            }, status_code=429)
         import traceback
         return JSONResponse({
             "success": False,
             "error":     str(e),
             "traceback": traceback.format_exc()
+        }, status_code=500)
+
+
+@app.post("/api/generate")
+async def api_generate(payload: GenerateRequest):
+    try:
+        job_id, cad_json, dwg_path, output_path = _run_generation(
+            payload.description,
+            payload.measurements,
+        )
+
+        response = {
+            "svg": _build_inline_svg_from_png(output_path),
+            "info": _build_info_payload(cad_json),
+            "job_id": job_id,
+            "image_url": f"/outputs/drawing_{job_id}.png",
+            "dwg_url": f"/outputs/{os.path.basename(dwg_path)}" if dwg_path and os.path.exists(dwg_path) else None,
+        }
+        return JSONResponse(response)
+
+    except ValueError as e:
+        message = str(e)
+        status_code = 422 if "invalid JSON" in message or "must be a JSON object" in message else 400
+        return JSONResponse({"error": message}, status_code=status_code)
+
+    except ResourceExhausted as e:
+        return JSONResponse({
+            "error": "Gemini API quota exceeded. Please wait a minute and retry, or use a different API key/project with available quota.",
+            "details": str(e),
+        }, status_code=429)
+
+    except Exception as e:
+        message = str(e)
+        lowered = message.lower()
+        if "quota" in lowered or "resource_exhausted" in lowered or "429" in lowered:
+            return JSONResponse({
+                "error": "Gemini API quota exceeded. Please wait a minute and retry, or use a different API key/project with available quota.",
+                "details": message,
+            }, status_code=429)
+
+        return JSONResponse({
+            "error": message,
+            "traceback": traceback.format_exc(),
         }, status_code=500)
 
 @app.get("/download/{job_id}")

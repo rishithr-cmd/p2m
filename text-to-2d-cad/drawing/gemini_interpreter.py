@@ -1,10 +1,6 @@
-import google.generativeai as genai
 import json
 import re
 from config import GEMINI_API_KEY, GEMINI_MODEL
-
-# Configure Gemini once at module load
-genai.configure(api_key=GEMINI_API_KEY)
 
 SYSTEM_PROMPT = """
 You are an expert mechanical engineering CAD assistant.
@@ -344,6 +340,16 @@ IMPORTANT REMINDERS:
 
 def interpret_with_gemini(description: str,
                            measurements: str) -> dict:
+    try:
+        import google.generativeai as genai
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "The 'google-generativeai' package is not installed in the active Python environment. "
+            "Install it with 'pip install google-generativeai' and restart the server."
+        ) from exc
+
+    genai.configure(api_key=GEMINI_API_KEY)
+
     model = genai.GenerativeModel(
         model_name=GEMINI_MODEL,
         system_instruction=SYSTEM_PROMPT
@@ -362,7 +368,10 @@ Output ONLY the JSON object. Nothing else.
 """
 
     response = model.generate_content(user_prompt)
-    raw = response.text.strip()
+    raw = (response.text or "").strip()
+
+    if not raw:
+      raise ValueError("Gemini returned an empty response.")
 
     # Strip accidental markdown fences
     raw = re.sub(r"^```json\s*", "", raw, flags=re.MULTILINE)
@@ -370,11 +379,105 @@ Output ONLY the JSON object. Nothing else.
     raw = re.sub(r"\s*```$",     "", raw, flags=re.MULTILINE)
     raw = raw.strip()
 
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise ValueError(
-            f"Gemini returned invalid JSON.\n"
-            f"Error: {e}\n"
-            f"Raw response (first 500 chars):\n{raw[:500]}"
-        )
+    parsed = _parse_gemini_json(raw)
+
+    if not isinstance(parsed, dict):
+      raise ValueError("Gemini response must be a JSON object.")
+
+    # Normalize optional sections so downstream rendering can be fault-tolerant.
+    parsed.setdefault("front_view", {})
+    parsed.setdefault("section_view", {})
+    parsed.setdefault("dimensions", [])
+    parsed.setdefault("title_block", {})
+
+    parsed["front_view"].setdefault("origin", {"x": 85, "y": 148})
+    parsed["front_view"].setdefault("outline", [])
+    parsed["front_view"].setdefault("circles", [])
+    parsed["front_view"].setdefault("arcs", [])
+    parsed["front_view"].setdefault("centerlines", [])
+
+    parsed["section_view"].setdefault("origin", {"x": 270, "y": 148})
+    parsed["section_view"].setdefault("rectangles", [])
+    parsed["section_view"].setdefault("bore_lines", [])
+    parsed["section_view"].setdefault("chamfer_lines", [])
+    parsed["section_view"].setdefault("hatch_regions", [])
+    parsed["section_view"].setdefault("centerlines", [])
+
+    return parsed
+
+
+def _parse_gemini_json(raw: str) -> dict:
+    """Parse model output robustly by trying extraction and light repair."""
+    candidates = []
+
+    extracted = _extract_first_json_object(raw)
+    cleaned_raw = _cleanup_json_text(raw)
+    cleaned_extracted = _cleanup_json_text(extracted) if extracted else None
+
+    for candidate in (raw, extracted, cleaned_raw, cleaned_extracted):
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+
+    last_error = None
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError as e:
+            last_error = e
+
+    raise ValueError(
+        "Gemini returned invalid JSON after extraction/cleanup attempts.\n"
+        f"Last parse error: {last_error}\n"
+        f"Raw response (first 500 chars):\n{raw[:500]}"
+    )
+
+
+def _extract_first_json_object(text: str) -> str | None:
+    """Extract the first balanced JSON object from text, ignoring braces in strings."""
+    start = text.find("{")
+    if start == -1:
+        return None
+
+    depth = 0
+    in_string = False
+    escaped = False
+
+    for i, ch in enumerate(text[start:], start=start):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+
+    return None
+
+
+def _cleanup_json_text(text: str) -> str:
+    """Apply conservative cleanup for common model JSON mistakes."""
+    cleaned = text.strip()
+    # Normalize smart quotes that break JSON decoding.
+    cleaned = cleaned.replace("\u201c", '"').replace("\u201d", '"')
+    cleaned = cleaned.replace("\u2018", "'").replace("\u2019", "'")
+    # Insert missing commas between adjacent objects/arrays.
+    cleaned = re.sub(r"}\s*{", "},{", cleaned)
+    cleaned = re.sub(r"]\s*\[", "],[", cleaned)
+    # Insert missing commas between key/value pairs in objects.
+    cleaned = re.sub(r"(\"[^\"]+\"\s*:\s*\"[^\"]*\")\s*(\"[^\"]+\"\s*:)", r"\1, \2", cleaned)
+    cleaned = re.sub(r"(\"[^\"]+\"\s*:\s*(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null))\s*(\"[^\"]+\"\s*:)", r"\1, \2", cleaned)
+    cleaned = re.sub(r"(\"[^\"]+\"\s*:\s*[}\]])\s*(\"[^\"]+\"\s*:)", r"\1, \2", cleaned)
+    # Remove trailing commas before closing braces/brackets.
+    cleaned = re.sub(r",\s*([}\]])", r"\1", cleaned)
+    return cleaned
